@@ -529,6 +529,69 @@ NestJS 启动时通过 `Reflect.getMetadata` 读这些标签，从而知道：
 - 它的构造函数需要注入什么类型的依赖
 - 路由路径是什么、HTTP 方法是什么
 
+### 6. RESTful 风格与前端传值（前后端对照，面试高频）
+
+RESTful 核心：**URL 定位资源（名词），HTTP 方法表达动作（动词）**。前端"传值位置"由动作语义决定，后端用参数装饰器接住：
+
+| 动作 | 前端请求 | 参数位置 | 后端装饰器 |
+|------|----------|----------|------------|
+| 查询列表 | `GET /users` | query | `@Get()` + `@Query()` |
+| 查询单个 | `GET /users/5` | 路径参数 | `@Get(':id')` + `@Param('id')` |
+| 新增 | `POST /users` | body | `@Post()` + `@Body()` |
+| 整体更新 | `PUT /users/5` | 路径参数 + body | `@Put(':id')` + `@Param()` + `@Body()` |
+| 部分更新 | `PATCH /users/5` | 路径参数 + body | `@Patch(':id')` + `@Param()` + `@Body()` |
+| 删除 | `DELETE /users/5` | 路径参数 | `@Delete(':id')` + `@Param('id')` |
+
+**前端写法（fetch）**：
+
+```javascript
+fetch('/users/5');                                    // GET 路径参数
+fetch('/users?page=1&size=10');                       // GET query
+fetch('/users', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: '张三', age: 18 }),    // POST 数据放 body
+});
+fetch('/users/5', { method: 'PUT',   headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fullData) });
+fetch('/users/5', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(partialData) });
+fetch('/users/5', { method: 'DELETE' });              // 删除靠 URL 定位
+```
+
+**后端怎么接（参数装饰器 ↔ 前端传值一一对应）**：
+
+```typescript
+@Controller('users')
+export class UserController {
+  @Get(':id')                          // GET /users/5
+  findOne(@Param('id') id: string) {}  // ← 接住前端拼在 URL 里的 5
+
+  @Get()                               // GET /users?page=1&size=10
+  findAll(
+    @Query('page') page: number,
+    @Query('size') size: number,
+  ) {}                                 // ← 接住前端 query 里的参数
+
+  @Post()                              // POST /users  body: {name, age}
+  create(@Body() dto: CreateUserDto) {}  // ← 接住前端 JSON.stringify 的数据
+
+  @Delete(':id')                       // DELETE /users/5
+  remove(@Param('id') id: string) {}   // ← 接住 URL 里的 5
+}
+```
+
+**对应关系速记**：
+
+| 前端怎么传 | 后端怎么收 |
+|------------|------------|
+| URL 路径里的 `/users/5` | `@Param('id')` |
+| URL 问号后的 `?page=1` | `@Query('page')` |
+| body 里的 JSON | `@Body()` |
+| 请求头 | `@Headers('auth')` |
+
+**易错点**：
+- 前端 `method` 必须和后端装饰器一一对应，对不上 → **404 或 405**（Method Not Allowed）
+- GET 不带 body（参数只能拼 URL）；POST/PUT/PATCH 的数据放 body；DELETE 一般靠 URL 定位
+
 ---
 
 ## 五、三大核心概念协作流程
